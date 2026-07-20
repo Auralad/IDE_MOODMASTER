@@ -15,7 +15,7 @@ struct PersistenceController {
     let container: NSPersistentContainer
 
     init() {
-        // ⚠️ WICHTIG: Ersetze "Model" hier mit dem exakten Namen deiner .xcdatamodeld-Datei!
+        
         container = NSPersistentContainer(name: "Model")
         
         container.loadPersistentStores { (storeDescription, error) in

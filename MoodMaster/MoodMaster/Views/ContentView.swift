@@ -9,8 +9,6 @@ import SwiftUI
 import CoreData
 
 struct ContentView: View {
-    
-    // 1. FEHLER BEHOBEN: Schließende Klammer bei ) ergänzt
     @Environment(\.managedObjectContext) private var viewContext
     
     @FetchRequest(
@@ -18,115 +16,90 @@ struct ContentView: View {
         animation: .default)
     private var entries: FetchedResults<MoodEntry>
     
+    // 🎛️ Steuert, welcher Tab aktiv ist (0 = Eintragen, 1 = Dashboard, 2 = Historie)
+    // Wir starten direkt auf dem Dashboard!
+    @State private var selectedTab: Int = 1
+    @State private var isLoading: Bool = false
+    
     var body: some View {
-        // WICHTIG: NavigationView hinzugefügt, damit Title und Toolbar sichtbar sind
-        NavigationView {
-            VStack {
-                if entries.isEmpty {
-                    Text("Es sind noch keine Einträge vorhanden.\nBitte betätige das Plus-Icon, um einen Test-Eintrag zu erstellen.")
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                } else {
-                    List {
-                        ForEach(entries) { entry in
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    
-                                    Text("Stimmung: \(entry.moodscore)/5")
-                                        .font(.headline)
-                                    Spacer()
-                                    Text(entry.date ?? Date(), style: .date)
-                                }
-                                
-                                if let note = entry.note, !note.isEmpty {
-                                    Text(note)
-                                        .font(.body)
-                                        .italic()
-                                }
-                                
-                                if let imageString = entry.imageURL, let url = URL(string: imageString){
-                                    AsyncImage(url: url) { phase in
-                                        switch phase {
-                                        case .success(let image):
-                                            image
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(height: 180)
-                                                .cornerRadius(10)
-                                                .clipped()
-                                            
-                                        case .failure(_):
-                                            Image(systemName: "photo")
-                                                .foregroundColor(.gray)
-                                            
-                                        case .empty:
-                                            ProgressView()
-                                                .frame(maxWidth: .infinity)
-                                                .padding()
-                                            
-                                        @unknown default:
-                                            EmptyView()
-                                        }
-                                    }
-                                    .padding(.top, 5)
-                                }
-                            }
+        TabView(selection: $selectedTab) {
+            
+            // --- TAB 1: STIMMUNG EINTRAGEN ---
+            NavigationStack {
+                VStack {
+                    if isLoading {
+                        VStack(spacing: 20) {
+                            ProgressView().scaleEffect(1.5)
+                            Text("Hole dein Zitat und Wetter des Tages...")
+                                .foregroundColor(.gray)
                         }
-                        .onDelete(perform: deleteEntries)
-                    }
-                }
-            }
-            .navigationTitle("Mood Master")
-            .toolbar {
-                Button(action: addTestEntry) { // Schreibweise angepasst (großes E)
-                        Label("Eintrag hinzufügen", systemImage: "plus")
+                    } else {
+                        MoodInputView { chosenScore in
+                            saveCurrentMood(score: chosenScore)
                         }
                     }
                 }
+                .navigationTitle("Stimmung loggen")
             }
+            .tabItem {
+                Label("Eintragen", systemImage: "plus.circle.fill")
+            }
+            .tag(0)
+            
+            // --- TAB 2: DASHBOARD (Bild & Liniendiagramm) ---
+            NavigationStack {
+                // Wir übergeben 'nil', damit die View automatisch immer das aktuellste lädt
+                MoodResultView(entry: nil) {
+                    // Falls im Dashboard das Reset ausgelöst wird, springen wir zum Eintragen-Tab
+                    withAnimation {
+                        selectedTab = 0
+                    }
+                }
+                .navigationTitle("Mood Master")
+            }
+            .tabItem {
+                Label("Dashboard", systemImage: "heart.text.square.fill")
+            }
+            .tag(1)
+            
+            // --- TAB 3: HISTORIE ---
+            NavigationStack {
+                MoodHistoryView()
+            }
+            .tabItem {
+                Label("Historie", systemImage: "clock.fill")
+            }
+            .tag(2)
+        }
+    }
     
-    
-    
-    
-    private func addTestEntry() {
-        
+    // Die Netzwerk- und Speicherlogik, jetzt mit automatischer Tab-Steuerung
+    private func saveCurrentMood(score: Int) {
+        isLoading = true
         Task {
-            
             let apiData = await NetworkManager.shared.fetchAllData()
-            
             await MainActor.run {
                 let newEntry = MoodEntry(context: viewContext)
                 newEntry.id = UUID()
                 newEntry.date = Date()
-                newEntry.moodscore = Int16.random(in: 1...5) // moodScore mit großem S und Int16 (da Core Data Integer 16 nutzt)
+                newEntry.moodscore = Int16(score)
                 
                 newEntry.note = """
-                                    🌍 Wetter in Berlin: \(apiData.cond) bei \(String(format: "%.1f", apiData.temp))°C
-                                    ✍️ Zitat des Tages: "\(apiData.quote)" — \(apiData.author)
-                                """
+                🌍 Wetter in Berlin: \(apiData.cond) bei \(String(format: "%.1f", apiData.temp))°C
+                
+                ✍️ Zitat des Tages: 
+                "\(apiData.quote)" — \(apiData.author)
+                """
                 newEntry.imageURL = apiData.image
                 
-                saveContext()
+                try? viewContext.save()
+                isLoading = false
+                
+                // 🪄 DIE MAGIE: Nach dem Speichern wechseln wir geschmeidig zum Dashboard rüber!
+                withAnimation {
+                    selectedTab = 1
+                }
             }
-        }
-    }
-    
-    
-    private func deleteEntries(offsets: IndexSet) {
-        withAnimation {
-            // 5. FEHLER BEHOBEN: Die Syntax für das Löschen in Core Data korrigiert
-            offsets.map { entries[$0] }.forEach(viewContext.delete)
-            saveContext()
-        }
-    }
-    
-    private func saveContext() {
-        do {
-            try viewContext.save()
-        } catch {
-            let nsError = error as NSError
-            print("Fehler beim Speichern: \(nsError), \(nsError.userInfo)")
         }
     }
 }

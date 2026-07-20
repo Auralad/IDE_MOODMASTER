@@ -8,37 +8,59 @@
 import SwiftUI
 
 struct MoodInputView: View {
-    @State private var selectMood: Int = 0
+    @State private var selectedMood: Double = 3.0
     
     var onSave: (Int) -> Void
     
+    // HIER PASSIERT DIE MAGIE: Der Übersetzer von Zahl zu Text
+
+    
     var body: some View {
-        VStack(spacing: 35) {
+        VStack(spacing: 25) {
             Spacer()
             
+            // Begrüßung
             Text("Hallo Marius! ✨\nWie fühlst du dich heute?")
                 .font(.largeTitle)
                 .fontWeight(.bold)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
-            HStack(spacing: 15) {
-                ForEach(1...5, id: \.self){ score in
-                    Button(action: {
-                        selectMood = score
-                    }) {
-                        Text("\(score)")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(selectedMood == score ? .white : .primary)
-                            .frame(width: 55, height: 55)
-                            .background(selectedMood == score ? Color.blue : Color(.systemGray6))
-                            .clipShape(Circle())
-                            .shadow(color: selectedMood == score ? Color.blue.opacity(0.4) : Color.clear, radius: 5
-                    }
-                    .padding(.horizontal, 40)
-                    Spacer()
-                }
+            
+            // Hier nutzen wir jetzt die neue Text-Beschreibung statt der Zahlen
+            Text(Int(selectedMood).moodText)
+                .font(.title) // Etwas größer für bessere Wirkung
+                .fontWeight(.bold)
+                .foregroundColor(.blue)
+                .padding(.top, 10)
+                .frame(height: 40) // Reserviert Platz, damit das Layout beim Schieben nicht springt
+            
+            // Der Slider
+            Slider(value: $selectedMood, in: 1...5, step: 1) {
+                Text("Stimmungsregler")
+            } minimumValueLabel: {
+                Text("1").font(.subheadline).foregroundColor(.gray)
+            } maximumValueLabel: {
+                Text("5").font(.subheadline).foregroundColor(.gray)
             }
+            .accentColor(.blue)
+            .padding(.horizontal, 10)
+            
+            Spacer()
+            
+            // Speicher-Button
+            Button(action: {
+                onSave(Int(selectedMood))
+            }) {
+                Text("Stimmung speichern")
+                    .fontWeight(.semibold)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(14)
+            }
+            .padding(.horizontal, 40)
+            .padding(.bottom, 30)
         }
     }
 }
