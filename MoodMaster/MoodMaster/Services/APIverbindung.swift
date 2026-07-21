@@ -10,8 +10,7 @@ import Foundation
 
 struct WeatherResponse: Codable{
     let current: CurrentWeather
-    //let temperature: Double
-    //let condition: String
+    
     
     struct CurrentWeather: Codable{
         let temperature: Double

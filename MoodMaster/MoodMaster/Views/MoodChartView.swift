@@ -17,7 +17,7 @@ private struct MonthlyMoodData: Identifiable {
 struct MoodChartView: View {
     let entries: [MoodEntry] // Erwartet ein normales Array von Einträgen
     
-    // 🧮 Gruppierung nach Monat
+    
     private var monthlyTimelineData: [MonthlyMoodData] {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: entries) { item -> DateComponents in
@@ -38,7 +38,7 @@ struct MoodChartView: View {
         return result.sorted { $0.date < $1.date }
     }
     
-    // 🧮 Gesamtdurchschnitt
+    // Gesamtdurchschnitt
     private var overallAverageScore: Double {
         guard !entries.isEmpty else { return 3.0 }
         let totalScore = entries.reduce(0.0) { $0 + Double($1.moodscore) }

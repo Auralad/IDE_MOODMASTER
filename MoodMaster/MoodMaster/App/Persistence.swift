@@ -20,7 +20,7 @@ struct PersistenceController {
         
         container.loadPersistentStores { (storeDescription, error) in
             if let error = error as NSError? {
-                // Wenn hier ein Fehler auftritt, stimmt meistens der Name oben nicht
+                
                 fatalError("Unresolved error \(error), \(error.userInfo)")
             }
         }

@@ -28,7 +28,7 @@ class NetworkManager {
     
     func fetchAllData() async -> (temp: Double, cond: String, quote: String, author: String, image: String) {
         
-        // Standar Daten wenn keine Verbindung möglich ist
+        // Standard Daten wenn keine Verbindung möglich ist
         
         var temp = 20.0
                 var cond = "Unbekannt"

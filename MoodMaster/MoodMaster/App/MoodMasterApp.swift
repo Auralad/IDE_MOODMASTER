@@ -9,16 +9,26 @@ import SwiftUI
 import CoreData
 
 @main
-struct MoodMasterApp: App { // Dein originaler Name bleibt hier stehen!
-    
-    // 1. DIESE ZEILE NEU HINZUFÜGEN: Lädt deinen Core Data Verwalter
+struct MoodMasterApp: App {
     let persistenceController = PersistenceController.shared
+    
+    @StateObject private var authManager = AuthManager()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                // 2. DIESE ZEILE NEU HINZUFÜGEN: Übergibt die Datenbank an die Oberfläche
-                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+            Group {
+                if authManager.currentUser != nil {
+                    
+                    ContentView()
+                } else {
+                    LoginView()
+                }
+            }
+            .environment(\.managedObjectContext, persistenceController.container.viewContext)
+            .environmentObject(authManager)
+            .onAppear {
+                authManager.loadSession(context: persistenceController.container.viewContext)
+            }
         }
     }
 }

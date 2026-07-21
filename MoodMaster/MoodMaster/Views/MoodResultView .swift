@@ -7,16 +7,45 @@ import SwiftUI
 import CoreData
 
 struct MoodResultView: View {
+    @EnvironmentObject private var authManager: AuthManager
     
+    let entry: MoodEntry?
+    var onReset: (() -> Void)?
+    
+    var body: some View {
+        if let currentUser = authManager.currentUser {
+            MoodResultContentView(currentUser: currentUser, entry: entry, onReset: onReset)
+        } else {
+            ContentUnavailableView(
+                "Nicht angemeldet",
+                systemImage: "person.crop.circle.badge.exclamationmark",
+                description: Text("Bitte melde dich an, um dein Dashboard zu sehen.")
+            )
+        }
+    }
+}
+
+// 📦 Unter-View: Kümmert sich um das gefilterte Laden aus Core Data
+private struct MoodResultContentView: View {
+    let currentUser: User
     let entry: MoodEntry?
     var onReset: (() -> Void)?
     
     @Environment(\.managedObjectContext) private var viewContext
     
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \MoodEntry.date, ascending: false)],
-        animation: .default)
-    private var allEntries: FetchedResults<MoodEntry>
+    @FetchRequest private var allEntries: FetchedResults<MoodEntry>
+    
+    init(currentUser: User, entry: MoodEntry?, onReset: (() -> Void)?) {
+        self.currentUser = currentUser
+        self.entry = entry
+        self.onReset = onReset
+        
+        _allEntries = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(keyPath: \MoodEntry.date, ascending: false)],
+            predicate: NSPredicate(format: "user == %@", currentUser),
+            animation: .default
+        )
+    }
     
     private var activeEntry: MoodEntry? {
         entry ?? allEntries.first
@@ -36,17 +65,21 @@ struct MoodResultView: View {
             } else {
                 if let currentEntry = activeEntry {
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 25) {
+                        VStack(spacing: 20) {
                             
-                            // 1. Großes Bild mit Text-Overlay
+                            
                             moodHeaderImage(for: currentEntry)
                             
-                            // ✨ NEU & AUSGELAGERT: Aktivitäts-Vorschlag
+                            
+                            moodDetailCard(for: currentEntry)
+                            
+                            
                             ActivitySuggestionCard(moodScore: currentEntry.moodscore, date: currentEntry.date)
                             
-                            // 📊 NEU & AUSGELAGERT: Das Diagramm (wir konvertieren FetchedResults in ein Array)
+                            
                             MoodChartView(entries: Array(allEntries))
                         }
+                        .padding(.bottom, 20)
                     }
                 }
             }
@@ -54,52 +87,63 @@ struct MoodResultView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
     
-    // --- Subview: Header-Bild (Bleibt hier, da es kompakt ist) ---
+    
     @ViewBuilder
     private func moodHeaderImage(for currentEntry: MoodEntry) -> some View {
         if let imageString = currentEntry.imageURL, let url = URL(string: imageString) {
-            Color.clear
-                .frame(height: 460)
-                .frame(maxWidth: .infinity)
-                .overlay(
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFill()
-                        case .failure(_): Image(systemName: "photo.on.rectangle").font(.largeTitle).foregroundColor(.gray)
-                        case .empty: ProgressView()
-                        @unknown default: EmptyView()
-                        }
-                    }
-                )
-                .clipped()
-                .cornerRadius(24)
-                .shadow(color: Color.black.opacity(0.12), radius: 20, x: 0, y: 10)
-                .overlay(
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Gefühl: \(currentEntry.moodscore.moodText)")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                        Divider().background(Color.white.opacity(0.3))
-                        if let note = currentEntry.note {
-                            Text(note)
-                                .font(.subheadline)
-                                .foregroundColor(.white.opacity(0.9))
-                                .multilineTextAlignment(.leading)
-                                .lineSpacing(3)
-                                .minimumScaleFactor(0.8)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial)
-                    .environment(\.colorScheme, .dark)
-                    .cornerRadius(20)
-                    .padding(12)
-                    , alignment: .bottom
-                )
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                case .failure(_):
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.largeTitle)
+                        .foregroundColor(.gray)
+                case .empty:
+                    ProgressView()
+                @unknown default:
+                    EmptyView()
+                }
+            }
+            .frame(height: 240)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .cornerRadius(20)
+            .shadow(color: Color.black.opacity(0.1), radius: 10, x: 0, y: 5)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
         }
+    }
+    
+   
+    private func moodDetailCard(for currentEntry: MoodEntry) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Gefühl: \(currentEntry.moodscore.moodText)")
+                    .font(.title3)
+                    .fontWeight(.bold)
+                    .foregroundColor(.primary)
+                
+                Spacer()
+            }
+            
+            Divider()
+            
+            if let note = currentEntry.note {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundColor(.primary)
+                    .lineSpacing(4)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(20)
+        .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 3)
+        .padding(.horizontal, 20)
     }
     
     // --- Subview: Leeres Dashboard ---
@@ -117,7 +161,7 @@ struct MoodResultView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 30)
             Button(action: generateTestData) {
-                Text("🛠️ Schnell Testdaten generieren")
+                Text("Schnell Testdaten generieren")
                     .font(.caption)
                     .foregroundColor(.gray)
             }
@@ -126,7 +170,7 @@ struct MoodResultView: View {
         .padding()
     }
     
-    // Testdaten-Generator
+    
     private func generateTestData() {
         let calendar = Calendar.current
         let now = Date()
@@ -140,6 +184,7 @@ struct MoodResultView: View {
                         newEntry.moodscore = Int16(Int.random(in: 1...5))
                         newEntry.note = "Test vom \(finalDate.formatted(date: .abbreviated, time: .omitted))"
                         newEntry.imageURL = "https://images.dog.ceo/breeds/corgi-cardigan/n02113158_1876.jpg"
+                        newEntry.user = currentUser
                     }
                 }
             }

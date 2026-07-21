@@ -10,21 +10,24 @@ import CoreData
 
 struct ContentView: View {
     @Environment(\.managedObjectContext) private var viewContext
+    //  Zugriff auf den AuthManager für Logout und User-Zuweisung
+    @EnvironmentObject private var authManager: AuthManager
     
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(keyPath: \MoodEntry.date, ascending: false)],
         animation: .default)
     private var entries: FetchedResults<MoodEntry>
     
-    // 🎛️ Steuert, welcher Tab aktiv ist (0 = Eintragen, 1 = Dashboard, 2 = Historie)
-    // Wir starten direkt auf dem Dashboard!
     @State private var selectedTab: Int = 1
     @State private var isLoading: Bool = false
+    
+    //  Steuerung des Bestätigungs-Dialogs beim Abmelden
+    @State private var showLogoutConfirmation = false
     
     var body: some View {
         TabView(selection: $selectedTab) {
             
-            // --- TAB 1: STIMMUNG EINTRAGEN ---
+            // --- TAB 1 ---
             NavigationStack {
                 VStack {
                     if isLoading {
@@ -34,8 +37,9 @@ struct ContentView: View {
                                 .foregroundColor(.gray)
                         }
                     } else {
-                        MoodInputView { chosenScore in
-                            saveCurrentMood(score: chosenScore)
+                      
+                        MoodInputView { chosenScore, noteText in
+                            saveCurrentMood(score: chosenScore, noteText: noteText)
                         }
                     }
                 }
@@ -46,16 +50,32 @@ struct ContentView: View {
             }
             .tag(0)
             
-            // --- TAB 2: DASHBOARD (Bild & Liniendiagramm) ---
+            // --- TAB 2 ---
             NavigationStack {
-                // Wir übergeben 'nil', damit die View automatisch immer das aktuellste lädt
                 MoodResultView(entry: nil) {
-                    // Falls im Dashboard das Reset ausgelöst wird, springen wir zum Eintragen-Tab
                     withAnimation {
                         selectedTab = 0
                     }
                 }
                 .navigationTitle("Mood Master")
+                
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(role: .destructive) {
+                            showLogoutConfirmation = true
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                                .foregroundColor(.red)
+                        }
+                    }
+                }
+                // Bestätigung vor dem Ausloggen
+                .confirmationDialog("Möchtest du dich wirklich abmelden?", isPresented: $showLogoutConfirmation, titleVisibility: .visible) {
+                    Button("Abmelden", role: .destructive) {
+                        authManager.logout()
+                    }
+                    Button("Abbrechen", role: .cancel) { }
+                }
             }
             .tabItem {
                 Label("Dashboard", systemImage: "heart.text.square.fill")
@@ -73,8 +93,8 @@ struct ContentView: View {
         }
     }
     
-    // Die Netzwerk- und Speicherlogik, jetzt mit automatischer Tab-Steuerung
-    private func saveCurrentMood(score: Int) {
+    // Speichert Stimmung, Tagebucheintrag, API-Daten und User-Verknüpfung
+    private func saveCurrentMood(score: Int, noteText: String) {
         isLoading = true
         Task {
             let apiData = await NetworkManager.shared.fetchAllData()
@@ -84,18 +104,32 @@ struct ContentView: View {
                 newEntry.date = Date()
                 newEntry.moodscore = Int16(score)
                 
-                newEntry.note = """
+                // Fügt Tagebuchnotiz (falls vorhanden) mit Wetter & Zitat zusammen
+                
+                var combinedNote = ""
+                let cleanNote = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                if !cleanNote.isEmpty {
+                    combinedNote += "📓 Gedanken:\n\(cleanNote)\n\n"
+                }
+                
+                combinedNote += """
                 🌍 Wetter in Berlin: \(apiData.cond) bei \(String(format: "%.1f", apiData.temp))°C
                 
                 ✍️ Zitat des Tages: 
                 "\(apiData.quote)" — \(apiData.author)
                 """
+                
+                newEntry.note = combinedNote
                 newEntry.imageURL = apiData.image
+                
+              
+                newEntry.user = authManager.currentUser
                 
                 try? viewContext.save()
                 isLoading = false
                 
-                // 🪄 DIE MAGIE: Nach dem Speichern wechseln wir geschmeidig zum Dashboard rüber!
+               
                 withAnimation {
                     selectedTab = 1
                 }
